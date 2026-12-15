@@ -1,6 +1,8 @@
+// Command gossip measures UDP dissemination across independent node processes.
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -12,40 +14,55 @@ import (
 
 func run(w io.Writer, series []studyCase, trials int, seed int64, message string) error {
 	count := 0
-	for _, e := range series {
-		if runtime.GOOS != "linux" && slices.Contains(e.protocols, broadcast) {
-			return fmt.Errorf("loopback broadcast requires Linux, use make run for the full suite or select -protocol push")
+	for _, item := range series {
+		if runtime.GOOS != "linux" && slices.Contains(item.protocols, broadcast) {
+			return errors.New("loopback broadcast requires Linux, use make run or select -protocol push")
 		}
-		if err := e.config.validate(); err != nil {
+		if err := item.config.validate(); err != nil {
 			return err
 		}
-		count = max(count, e.config.Nodes)
+		count = max(count, item.config.Nodes)
 	}
-	cluster, err := launch(count)
+
+	nodes, err := launch(count)
 	if err != nil {
 		return err
 	}
-	defer cluster.close()
-	fmt.Fprintln(w, "series,protocol,nodes,failed,loss,fanout,group,interval_ms,timeout_ms,one_pass,isolate,seed,alive,reached,t95_ms,t100_ms,sent,received,dropped,requests,source_sent")
-	for _, e := range series {
-		c := e.config
-		for _, p := range e.protocols {
+	err = nodes.measure(w, series, trials, seed, message)
+	return errors.Join(err, nodes.close())
+}
+
+func (c *cluster) measure(w io.Writer, series []studyCase, trials int, seed int64, message string) error {
+	const columns = "series,protocol,nodes,failed,loss,fanout,group,interval_ms,timeout_ms,one_pass,isolate," +
+		"seed,alive,reached,t95_ms,t100_ms,sent,received,dropped,requests,source_sent"
+	if _, err := fmt.Fprintln(w, columns); err != nil {
+		return fmt.Errorf("write CSV header: %w", err)
+	}
+
+	for _, item := range series {
+		for _, protocol := range item.protocols {
 			for i := 0; i < trials; i++ {
-				s := seed + int64(i)
-				r, err := cluster.trial(c, p, message, s)
+				trialSeed := seed + int64(i)
+				result, err := c.trial(item.config, protocol, message, trialSeed)
 				if err != nil {
-					return fmt.Errorf("%s %s seed %d: %w", e.name, p, s, err)
+					return fmt.Errorf("%s %s seed %d: %w", item.name, protocol, trialSeed, err)
 				}
-				_, err = fmt.Fprintf(w, "%s,%s,%d,%d,%g,%d,%d,%g,%g,%t,%t,%d,%d,%d,%.6f,%.6f,%d,%d,%d,%d,%d\n",
-					e.name, p, c.Nodes, c.Failed, c.Loss, c.Fanout, c.Group, c.Interval.Seconds()*1000, c.Timeout.Seconds()*1000, c.Once, c.Isolate, s,
-					r.Alive, r.Reached, r.T95, r.T100, r.Sent, r.Received, r.Dropped, r.Requests, r.SourceSent)
-				if err != nil {
-					return err
+				if err := result.writeCSV(w, item, protocol, trialSeed); err != nil {
+					return fmt.Errorf("write CSV row: %w", err)
 				}
 			}
 		}
 	}
 	return nil
+}
+
+func (r Result) writeCSV(w io.Writer, item studyCase, protocol string, seed int64) error {
+	cfg := item.config
+	_, err := fmt.Fprintf(w, "%s,%s,%d,%d,%g,%d,%d,%g,%g,%t,%t,%d,%d,%d,%.6f,%.6f,%d,%d,%d,%d,%d\n",
+		item.name, protocol, cfg.Nodes, cfg.Failed, cfg.Loss, cfg.Fanout, cfg.Group,
+		cfg.Interval.Seconds()*1000, cfg.Timeout.Seconds()*1000, cfg.Once, cfg.Isolate, seed,
+		r.Alive, r.Reached, r.T95, r.T100, r.Sent, r.Received, r.Dropped, r.Requests, r.SourceSent)
+	return err
 }
 
 func main() {

@@ -1,7 +1,7 @@
 package main
 
 import (
-	"fmt"
+	"errors"
 	"math"
 	"slices"
 	"time"
@@ -16,10 +16,13 @@ const (
 	hybrid    = "push-pull"
 )
 
-var direct = []string{single, multi, broadcast}
-var gossip = []string{push, pull, hybrid}
-var algorithms = append(slices.Clone(direct), gossip...)
+var (
+	direct     = []string{single, multi, broadcast}
+	gossip     = []string{push, pull, hybrid}
+	algorithms = append(slices.Clone(direct), gossip...)
+)
 
+// Config defines the network, fault injection and timing for one study case.
 type Config struct {
 	Nodes, Failed, Fanout, Group int
 	Loss                         float64
@@ -30,21 +33,28 @@ type Config struct {
 }
 
 func defaults() Config {
-	return Config{Nodes: 128, Group: 10, Fanout: 3, Interval: 15 * time.Millisecond, Timeout: 600 * time.Millisecond, Port: 23000}
+	return Config{
+		Nodes:    128,
+		Group:    10,
+		Fanout:   3,
+		Interval: 15 * time.Millisecond,
+		Timeout:  600 * time.Millisecond,
+		Port:     23000,
+	}
 }
 
 func (c Config) validate() error {
 	switch {
 	case c.Nodes < 2 || c.Nodes > 512 || c.Failed < 0 || c.Failed > c.Nodes-2:
-		return fmt.Errorf("expected 2..512 nodes and at least two active nodes")
+		return errors.New("expected 2..512 nodes and at least two active nodes")
 	case c.Port < 1024 || c.Port > 65535-2*c.Nodes:
-		return fmt.Errorf("invalid UDP port range")
+		return errors.New("invalid UDP port range")
 	case math.IsNaN(c.Loss) || c.Loss < 0 || c.Loss > 1:
-		return fmt.Errorf("loss must be in [0,1]")
+		return errors.New("loss must be in [0,1]")
 	case c.Fanout < 1 || c.Fanout >= c.Nodes || c.Group < 1:
-		return fmt.Errorf("expected fanout in [1,nodes-1] and positive group size")
+		return errors.New("expected fanout in [1,nodes-1] and positive group size")
 	case c.Interval < time.Millisecond || c.Timeout < time.Millisecond:
-		return fmt.Errorf("interval and timeout must be at least 1ms")
+		return errors.New("interval and timeout must be at least 1ms")
 	}
 	return nil
 }

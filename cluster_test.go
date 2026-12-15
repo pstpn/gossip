@@ -23,7 +23,8 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func TestUDPCluster(t *testing.T) {
+func testCluster(t *testing.T) (*cluster, Config) {
+	t.Helper()
 	cfg := defaults()
 	cfg.Nodes = 12
 	cfg.Port = 25100
@@ -33,7 +34,16 @@ func TestUDPCluster(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.close()
+	t.Cleanup(func() {
+		if err := c.close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return c, cfg
+}
+
+func TestUDPCluster(t *testing.T) {
+	c, cfg := testCluster(t)
 	for _, p := range algorithms {
 		if p == broadcast && runtime.GOOS != "linux" {
 			continue
@@ -57,6 +67,10 @@ func TestUDPCluster(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestOfflineReceivers(t *testing.T) {
+	c, cfg := testCluster(t)
 	cfg.Failed = 4
 	r, err := c.trial(cfg, single, "second version", 43)
 	if err != nil || r.Alive != 8 || r.Reached != 8 || r.Sent < 11 {
@@ -114,13 +128,17 @@ func TestMonitor(t *testing.T) {
 	m := newMonitor(runConfig{Config: Config{Nodes: 5, Failed: 1}}, []int{0, 1, 3, 4})
 	var buf bytes.Buffer
 	m.out, m.tty = &buf, true
-	m.draw(0)
+	if err := m.draw(0); err != nil {
+		t.Fatal(err)
+	}
 	m.drop(1)
 	m.drop(4)
 	m.deliver(0, 1)
 	m.deliver(1, 3)
 	m.drop(3)
-	m.finish(Result{T95: -1, T100: -1}, time.Second)
+	if err := m.finish(Result{T95: -1, T100: -1}, time.Second); err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []string{"S # x # !", "1 -> 3", "T100 missed", "\033[4A"} {
 		if !bytes.Contains(buf.Bytes(), []byte(want)) {
 			t.Errorf("missing %q in %q", want, buf.String())

@@ -1,10 +1,11 @@
 GO ?= $(if $(wildcard /opt/homebrew/bin/go),/opt/homebrew/bin/go,go)
+GOLANGCI_LINT ?= golangci-lint
 PYTHON ?= python3
 IMAGE := github.com/pstpn/gossip
 TRIALS ?= 10
 SEED ?= 42
 
-.PHONY: build-local run-local watch test lint build run measure plots study
+.PHONY: build-local run-local watch test lint fmt build run measure plots study
 
 build-local:
 	$(GO) build -o gossip .
@@ -20,6 +21,10 @@ test:
 
 lint:
 	$(GO) vet ./...
+	PATH="$(dir $(shell command -v $(GO))):$$PATH" $(GOLANGCI_LINT) run ./...
+
+fmt:
+	$(GOLANGCI_LINT) fmt ./...
 
 build:
 	CGO_ENABLED=0 GOOS=linux $(GO) build -trimpath -o gossip-linux .

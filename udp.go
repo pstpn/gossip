@@ -2,14 +2,17 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/netip"
 	"runtime"
 	"syscall"
 )
 
-var loopback = netip.MustParseAddr("127.0.0.1")
-var subnetBroadcast = netip.MustParseAddr("127.255.255.255")
+var (
+	loopback        = netip.MustParseAddr("127.0.0.1")
+	subnetBroadcast = netip.MustParseAddr("127.255.255.255")
+)
 
 func (c Config) peer(id int) netip.AddrPort {
 	return netip.AddrPortFrom(loopback, uint16(c.Port+id))
@@ -87,8 +90,7 @@ func (r runConfig) listen(id int) (*net.UDPConn, error) {
 	}
 	if id == 0 && r.Protocol == multi {
 		if err := enableMulticast(conn); err != nil {
-			conn.Close()
-			return nil, err
+			return nil, errors.Join(err, conn.Close())
 		}
 	}
 	return conn, nil

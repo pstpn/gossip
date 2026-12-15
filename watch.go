@@ -42,7 +42,7 @@ func (m *monitor) deliver(from, to int) {
 	m.last = fmt.Sprintf("%d -> %d", from, to)
 }
 
-func (m *monitor) draw(elapsed time.Duration) {
+func (m *monitor) draw(elapsed time.Duration) error {
 	var b strings.Builder
 	if m.tty && m.lines > 0 {
 		fmt.Fprintf(&b, "\033[%dA", m.lines)
@@ -61,13 +61,17 @@ func (m *monitor) draw(elapsed time.Duration) {
 	fmt.Fprintf(&b, "%6.2fs   reached %3d/%d   drops %6d   last delivery %-10s\n",
 		elapsed.Seconds(), m.reached, m.Nodes-m.Failed, m.dropped, m.last)
 	m.lines = strings.Count(b.String(), "\n")
-	fmt.Fprint(m.out, b.String())
+	_, err := io.WriteString(m.out, b.String())
+	return err
 }
 
-func (m *monitor) finish(r Result, elapsed time.Duration) {
-	m.draw(elapsed)
-	fmt.Fprintf(m.out, "Sent %d   requests %d   source sends %d   T95 %s   T100 %s\n",
+func (m *monitor) finish(r Result, elapsed time.Duration) error {
+	if err := m.draw(elapsed); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintf(m.out, "Sent %d   requests %d   source sends %d   T95 %s   T100 %s\n",
 		r.Sent, r.Requests, r.SourceSent, formatTime(r.T95), formatTime(r.T100))
+	return err
 }
 
 func formatTime(ms float64) string {
