@@ -14,14 +14,36 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import ScalarFormatter
 
 OUT = Path("results")
+PROTOCOLS = ("singlecast", "multicast", "broadcast", "push", "pull", "push-pull")
+NAMES = ("Single cast", "Multicast", "Broadcast", "Push", "Pull", "Push-pull")
 STYLE = {
-    "singlecast": ("Single cast", "#81498a", "s"),
-    "multicast": ("Multicast", "#c24f19", "^"),
-    "broadcast": ("Broadcast", "#333e4b", "D"),
-    "push": ("Push", "#1366ac", "o"),
-    "pull": ("Pull", "#a33446", "v"),
-    "push-pull": ("Push-pull", "#00816a", "P"),
+    "font.family": "serif",
+    "font.serif": ["Times New Roman", "STIXGeneral", "DejaVu Serif"],
+    "mathtext.fontset": "stix",
+    "font.size": 10,
+    "pdf.fonttype": 42,
+    "axes.linewidth": 0.6,
+    "axes.axisbelow": True,
+    "axes.grid": True,
+    "grid.color": "0.85",
+    "grid.linewidth": 0.4,
+    "xtick.top": True,
+    "ytick.right": True,
+    "lines.linewidth": 1.15,
+    "lines.markersize": 4.5,
+    "lines.markeredgewidth": 0.85,
+    "legend.fancybox": False,
+    "legend.framealpha": 1,
+    "legend.edgecolor": "black",
+    "patch.linewidth": 0.55,
 }
+for axis in ("xtick", "ytick"):
+    STYLE.update({
+        f"{axis}.direction": "in",
+        f"{axis}.major.width": 0.6,
+        f"{axis}.major.size": 3,
+        f"{axis}.labelsize": 9,
+    })
 
 
 def summarize(rows):
@@ -40,7 +62,9 @@ def summarize(rows):
 
 def aggregate():
     groups = defaultdict(list)
-    with (OUT / "runs.csv").open() as stream:
+    raw = OUT / "runs.csv"
+    archive = OUT / "runs.csv.gz"
+    with (raw.open() if raw.exists() else gzip.open(archive, "rt")) as stream:
         reader = csv.DictReader(stream)
         keys = reader.fieldnames[:reader.fieldnames.index("seed")]
         for row in reader:
@@ -52,50 +76,74 @@ def aggregate():
         writer = csv.DictWriter(stream, fieldnames=data[0].keys(), lineterminator="\n")
         writer.writeheader()
         writer.writerows(data)
-    with gzip.GzipFile(OUT / "runs.csv.gz", "wb", mtime=0) as archive:
-        archive.write((OUT / "runs.csv").read_bytes())
+    if raw.exists():
+        with gzip.GzipFile(archive, "wb", mtime=0) as compressed:
+            compressed.write(raw.read_bytes())
     return data
 
 
-def chart(data, series, x_key, x_label, metrics):
-    fig, axes = plt.subplots(1, 2, figsize=(9.4, 4.1))
-    fig.subplots_adjust(left=.085, right=.97, top=.88, bottom=.28, wspace=.26)
-    for ax, (metric, label) in zip(axes, metrics):
-        for protocol, (name, color, marker) in STYLE.items():
-            runs = [r for r in data if r["series"] == series and r["protocol"] == protocol]
-            if not runs:
-                continue
-            x = [round(100 * float(r[x_key])) if x_key == "loss" else int(r[x_key]) for r in runs]
-            ax.plot(x, [r[metric] for r in runs], label=name, color=color, marker=marker,
-                    linewidth=1.8, markersize=5, markerfacecolor="white", markeredgewidth=1.45)
+def observations(data, series, protocol, key):
+    rows = (r for r in data if r["series"] == series and r["protocol"] == protocol)
+    return sorted(rows, key=lambda r: float(r[key]))
+
+
+def loss_chart(data, label):
+    # Separate panels keep the three nearly coincident direct protocols legible.
+    fig, axes = plt.subplots(2, 3, figsize=(6.65, 4.05), sharex=True, sharey=True)
+    fig.subplots_adjust(left=.105, right=.985, bottom=.237, top=.92, wspace=.12, hspace=.36)
+    for ax, protocol, name in zip(axes.flat, PROTOCOLS, NAMES):
+        rows = observations(data, "loss", protocol, "loss")
+        x = [round(100 * float(r["loss"])) for r in rows]
+        ax.plot(x, [r["t100_median_ms"] for r in rows], "o-", color="black",
+                label=r"$T_{100}$", markersize=4.7)
+        ax.plot(x, [r["t95_median_ms"] for r in rows], "s--", color="0.35",
+                label=r"$T_{95}$", markerfacecolor="white", markersize=3.6)
+        ax.set_title(name, fontsize=11, pad=4)
         ax.set_xticks(x)
-        ax.set_xlabel(x_label, labelpad=6)
-        ax.set_title(label, loc="left", fontsize=12, pad=10)
-        ax.grid(axis="y", color="#dce3e8", linewidth=.8)
-        ax.spines[["right", "top", "left"]].set_visible(False)
-        ax.spines["bottom"].set_color("#adb7c1")
-        ax.tick_params(length=0, pad=5)
-        if series == "loss":
-            ax.set_yscale("log")
-            ax.set_yticks([1, 2, 5, 10, 20, 50, 100, 200])
-            ax.yaxis.set_major_formatter(ScalarFormatter())
-            ax.minorticks_off()
-        else:
-            ax.set_ylim(bottom=0)
-    handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False,
-               columnspacing=1.3, handletextpad=.5, borderaxespad=.5)
-    for ext in ("png", "pdf"):
-        fig.savefig(OUT / f"{series}.{ext}", dpi=180, metadata={"CreationDate": None} if ext == "pdf" else {})
-    plt.close(fig)
+        ax.set_yscale("log")
+        ax.set_yticks([1, 3, 10, 30, 100, 300])
+        ax.yaxis.set_major_formatter(ScalarFormatter())
+        ax.minorticks_off()
+    fig.supylabel(label("Median delivery time (ms)"), x=.008, fontsize=11)
+    fig.supxlabel(label("Packet loss (%)"), y=.118, fontsize=11)
+    handles, names = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles[::-1], names[::-1], loc="lower center", ncol=2, borderaxespad=.35)
+    return fig
+
+
+def gossip_chart(data, label, series, key, xlabel):
+    fig, axes = plt.subplots(1, 2, figsize=(6.65, 3.05))
+    fig.subplots_adjust(left=.084, right=.98, bottom=.31, top=.895, wspace=.30)
+    styles = [
+        dict(marker="o", linestyle="-", color="black"),
+        dict(marker="s", linestyle="--", color="0.25", markerfacecolor="white"),
+        dict(marker="^", linestyle="-.", color="0.43", markersize=5.1),
+    ]
+    metrics = [("t100_median_ms", label(r"Median $T_{100}$ (ms)")),
+               ("mean_sent", label("Mean datagrams sent"))]
+    for ax, (metric, title) in zip(axes, metrics):
+        for protocol, name, style in zip(PROTOCOLS[3:], NAMES[3:], styles):
+            rows = observations(data, series, protocol, key)
+            x = [int(r[key]) for r in rows]
+            ax.plot(x, [r[metric] for r in rows], label=name, **style)
+        ax.set_xticks(x)
+        ax.margins(y=.09)
+        ax.set_ylim(bottom=0)
+        ax.set_xlabel(label(xlabel), fontsize=10.5)
+        ax.set_title(title, fontsize=11, pad=6)
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=3, borderaxespad=.35)
+    return fig
+
+
+def figures(data, label=str):
+    with plt.rc_context(STYLE):
+        yield "loss", loss_chart(data, label)
+        yield "failures", gossip_chart(data, label, "failures", "failed", "Offline nodes")
+        yield "fanout", gossip_chart(data, label, "fanout", "fanout", "Peers per cycle")
 
 
 if __name__ == "__main__":
-    plt.rcParams.update({"pdf.fonttype": 42, "font.size": 11, "text.color": "#192f40"})
-    data = aggregate()
-    time = ("t100_median_ms", "Median T₁₀₀, ms")
-    messages = ("mean_sent", "Mean datagrams sent")
-    chart(data, "loss", "loss", "Injected loss, %", [("t95_median_ms", "Median T₉₅, ms"), time])
-    gossip = [r for r in data if r["protocol"] in ("push", "pull", "push-pull")]
-    chart(gossip, "failures", "failed", "Offline nodes", [time, messages])
-    chart(gossip, "fanout", "fanout", "Peers per tick", [time, messages])
+    for name, figure in figures(aggregate()):
+        figure.savefig(OUT / f"{name}.png", dpi=300)
+        figure.savefig(OUT / f"{name}.pdf", metadata={"CreationDate": None})
+        plt.close(figure)
