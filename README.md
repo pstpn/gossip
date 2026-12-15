@@ -5,13 +5,40 @@ A study of UDP dissemination using single cast, multicast, broadcast, push, pull
 ## Architecture
 
 As in [raft](https://github.com/pstpn/raft), each node runs as a separate Go process.
-A controller starts the workers, gives the payload to node 0 and checks delivery hashes.
-Peers exchange UDP datagrams directly over Linux loopback inside one isolated container.
-Multicast uses IPv4 groups and broadcast uses `127.255.255.255`.
+One isolated Linux container hosts the controller and all workers. The controller
+uses JSON pipes for coordination. Only node 0 receives the initial payload from
+the controller. All peer traffic uses UDP over the Linux loopback interface.
+
+```mermaid
+flowchart TD
+    C[Controller] -->|Start time and payload| S[Node 0]
+    C -->|Start time| P[Peer processes]
+    S ==>|UDP data| P
+    P -.->|Timestamps and hashes| C
+    C --> R[CSV or live map]
+```
+
+### Message exchange
+
+Single cast sends one datagram per peer, multicast one per IPv4 group and broadcast
+one to `127.255.255.255`. In push-pull, informed peers can also answer requests.
+
+```mermaid
+sequenceDiagram
+    participant S as Node 0
+    participant A as Peer A
+    participant B as Peer B
+    S->>A: Push data
+    S-xB: Dropped datagram
+    B->>A: Pull request
+    A->>B: Reply with data
+    Note over B: Record first delivery
+```
 
 ## Run
 
 Requires Go 1.21+, Make and Docker. On macOS use a recent Go release and run broadcast in Docker.
+Use [golangci-lint v2](https://golangci-lint.run/) for `make lint` and `make fmt`.
 
 ```sh
 make test lint
