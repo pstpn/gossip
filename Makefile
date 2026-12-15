@@ -4,13 +4,16 @@ IMAGE := github.com/pstpn/gossip
 TRIALS ?= 10
 SEED ?= 42
 
-.PHONY: build-local run-local test lint build run experiment plots study
+.PHONY: build-local run-local watch test lint build run measure plots study
 
 build-local:
 	$(GO) build -o gossip .
 
 run-local: build-local
 	./gossip $(if $(ARGS),$(ARGS),-protocol push)
+
+watch: build-local
+	./gossip -watch -protocol push -loss 0.2 -failed 16 -interval 500ms -timeout 12s $(ARGS)
 
 test:
 	$(GO) test ./...
@@ -25,7 +28,7 @@ build:
 run: build
 	docker run --rm --network none $(IMAGE) $(ARGS)
 
-experiment: build
+measure: build
 	mkdir -p results
 	docker run --rm --network none $(IMAGE) -study -trials $(TRIALS) -seed $(SEED) > results/runs.csv.tmp
 	mv results/runs.csv.tmp results/runs.csv
@@ -33,5 +36,5 @@ experiment: build
 plots:
 	$(PYTHON) analyze.py
 
-study: experiment
+study: measure
 	$(MAKE) plots

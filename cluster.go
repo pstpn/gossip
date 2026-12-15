@@ -133,6 +133,15 @@ func (c *cluster) trial(config Config, protocol, message string, seed int64) (Re
 			return res, fmt.Errorf("node readiness timeout")
 		}
 	}
+	var display *monitor
+	var refresh <-chan time.Time
+	if r.Watch {
+		display = newMonitor(r, ids)
+		display.draw(0)
+		ticker := time.NewTicker(120 * time.Millisecond)
+		defer ticker.Stop()
+		refresh = ticker.C
+	}
 	start := time.Now().Add(10 * time.Millisecond)
 	for _, id := range ids {
 		if err := c.workers[id].enc.Encode(start.UnixNano()); err != nil {
@@ -160,6 +169,8 @@ func (c *cluster) trial(config Config, protocol, message string, seed int64) (Re
 				return res, fmt.Errorf("node %d: %w", e.id, e.err)
 			}
 			switch e.Kind {
+			case "drop":
+				display.drop(e.id)
 			case "delivery":
 				if e.Digest != expected || seen[e.id] {
 					return res, fmt.Errorf("unexpected payload or duplicate from node %d", e.id)
@@ -171,6 +182,9 @@ func (c *cluster) trial(config Config, protocol, message string, seed int64) (Re
 				}
 				if elapsed <= r.Timeout.Nanoseconds() {
 					times = append(times, elapsed)
+					if display != nil {
+						display.deliver(e.From, e.id)
+					}
 				}
 			case "done":
 				finished++
@@ -184,6 +198,8 @@ func (c *cluster) trial(config Config, protocol, message string, seed int64) (Re
 			default:
 				return res, fmt.Errorf("unexpected event %s", e.Kind)
 			}
+		case <-refresh:
+			display.draw(time.Since(start))
 		case <-timeout:
 			if stopping {
 				return res, fmt.Errorf("node shutdown timeout")
@@ -198,6 +214,9 @@ func (c *cluster) trial(config Config, protocol, message string, seed int64) (Re
 	}
 	if res.Reached == res.Alive {
 		res.T100 = float64(times[len(times)-1]) / 1e6
+	}
+	if display != nil {
+		display.finish(res, time.Since(start))
 	}
 	return res, nil
 }

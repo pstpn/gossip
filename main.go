@@ -10,7 +10,7 @@ import (
 	"slices"
 )
 
-func run(w io.Writer, series []experiment, trials int, seed int64, message string) error {
+func run(w io.Writer, series []studyCase, trials int, seed int64, message string) error {
 	count := 0
 	for _, e := range series {
 		if runtime.GOOS != "linux" && slices.Contains(e.protocols, broadcast) {
@@ -62,6 +62,7 @@ func main() {
 	flag.Float64Var(&c.Loss, "loss", 0, "probability of discarding a received datagram")
 	flag.BoolVar(&c.Once, "once", false, "one sweep for direct protocols")
 	flag.BoolVar(&c.Isolate, "isolate", false, "only allow source to send its initial sweep")
+	flag.BoolVar(&c.Watch, "watch", false, "show live coverage and drops instead of CSV")
 	protocol := flag.String("protocol", "all", "all, singlecast, multicast, broadcast, push, pull, push-pull")
 	message := flag.String("message", "config-version=42", "payload sent by node zero")
 	trials := flag.Int("trials", 1, "runs per configuration")
@@ -84,7 +85,7 @@ func main() {
 		}
 		protocols = []string{*protocol}
 	}
-	series := []experiment{{"custom", c, protocols}}
+	series := []studyCase{{"custom", c, protocols}}
 	if *suite {
 		flag.Visit(func(f *flag.Flag) {
 			if f.Name != "study" && f.Name != "seed" && f.Name != "trials" {
@@ -93,7 +94,11 @@ func main() {
 		})
 		series = study()
 	}
-	if err := run(os.Stdout, series, *trials, *seed, *message); err != nil {
+	var output io.Writer = os.Stdout
+	if c.Watch {
+		output = io.Discard
+	}
+	if err := run(output, series, *trials, *seed, *message); err != nil {
 		log.Fatal(err)
 	}
 }

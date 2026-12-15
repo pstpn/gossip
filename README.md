@@ -1,6 +1,6 @@
 # gossip
 
-UDP dissemination benchmark for single cast, multicast, broadcast, push, pull and push-pull.
+A study of UDP dissemination using single cast, multicast, broadcast, push, pull and push-pull.
 
 ## Architecture
 
@@ -18,7 +18,12 @@ make test lint
 make run                                     # all six protocols, 128 nodes
 make run ARGS="-nodes 200 -loss 0.2 -failed 40 -protocol push-pull"
 make run-local ARGS="-protocol push -fanout 4"
+make watch                                   # live UDP map, 500 ms between sends
+make watch ARGS="-protocol push-pull -isolate"
 ```
+
+The map shows the source (`S`), delivery (`#`), waiting (`.`), a drop while waiting (`!`)
+and offline nodes (`x`). With `-isolate`, only peers can forward data after the first sweep.
 
 ## Measurements
 
@@ -31,5 +36,6 @@ threshold was missed. Medians include successful trials only.
 ```sh
 python3.13 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-make study PYTHON=.venv/bin/python
+make plots PYTHON=.venv/bin/python           # redraw from saved measurements
+make study PYTHON=.venv/bin/python           # run a new study and redraw
 ```

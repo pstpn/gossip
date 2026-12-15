@@ -25,6 +25,7 @@ type Config struct {
 	Loss                         float64
 	Interval, Timeout            time.Duration
 	Once, Isolate                bool
+	Watch                        bool
 	Port                         int
 }
 
@@ -48,42 +49,42 @@ func (c Config) validate() error {
 	return nil
 }
 
-type experiment struct {
+type studyCase struct {
 	name      string
 	config    Config
 	protocols []string
 }
 
-func study() []experiment {
-	var series []experiment
+func study() []studyCase {
+	var series []studyCase
 	for _, p := range []float64{0, .1, .2, .3, .4, .5} {
 		c := defaults()
 		c.Loss = p
-		series = append(series, experiment{"loss", c, algorithms})
+		series = append(series, studyCase{"loss", c, algorithms})
 		c.Once = true
 		c.Timeout = 100 * time.Millisecond
-		series = append(series, experiment{"once", c, direct})
+		series = append(series, studyCase{"once", c, direct})
 	}
 	base := defaults()
 	base.Loss = .2
 	for _, n := range []int{0, 16, 32, 48, 64} {
 		c := base
 		c.Failed = n
-		series = append(series, experiment{"failures", c, algorithms})
+		series = append(series, studyCase{"failures", c, algorithms})
 	}
 	for _, k := range []int{1, 2, 3, 4, 6} {
 		c := base
 		c.Fanout = k
-		series = append(series, experiment{"fanout", c, gossip})
+		series = append(series, studyCase{"fanout", c, gossip})
 	}
 	base.Isolate = true
 	base.Timeout = 300 * time.Millisecond
-	series = append(series, experiment{"isolation", base, algorithms})
+	series = append(series, studyCase{"isolation", base, algorithms})
 	for _, n := range []int{128, 160, 200} {
 		c := defaults()
 		c.Nodes = n
 		c.Loss = .2
-		series = append(series, experiment{"size", c, algorithms})
+		series = append(series, studyCase{"size", c, algorithms})
 	}
 	return series
 }

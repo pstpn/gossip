@@ -109,3 +109,24 @@ func TestMatrix(t *testing.T) {
 		t.Fatal(groups)
 	}
 }
+
+func TestMonitor(t *testing.T) {
+	m := newMonitor(runConfig{Config: Config{Nodes: 5, Failed: 1}}, []int{0, 1, 3, 4})
+	var buf bytes.Buffer
+	m.out, m.tty = &buf, true
+	m.draw(0)
+	m.drop(1)
+	m.drop(4)
+	m.deliver(0, 1)
+	m.deliver(1, 3)
+	m.drop(3)
+	m.finish(Result{T95: -1, T100: -1}, time.Second)
+	for _, want := range []string{"S # x # !", "1 -> 3", "T100 missed", "\033[4A"} {
+		if !bytes.Contains(buf.Bytes(), []byte(want)) {
+			t.Errorf("missing %q in %q", want, buf.String())
+		}
+	}
+	if m.reached != 3 || m.dropped != 3 {
+		t.Fatal(m.reached, m.dropped)
+	}
+}

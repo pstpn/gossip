@@ -34,6 +34,7 @@ type counters struct {
 
 type event struct {
 	Kind   string
+	From   int
 	At     int64
 	Digest [32]byte
 	Stats  counters
@@ -130,6 +131,9 @@ func (n *node) accept(p packet, out *json.Encoder) error {
 	n.stats.Received++
 	if n.loss.Float64() < n.Loss {
 		n.stats.Dropped++
+		if n.Watch {
+			return out.Encode(event{Kind: "drop", From: from})
+		}
 		return nil
 	}
 	switch p.bytes[8] {
@@ -140,7 +144,7 @@ func (n *node) accept(p packet, out *json.Encoder) error {
 	case data:
 		if n.message == nil && len(p.bytes) > header {
 			n.message = p.bytes
-			return out.Encode(event{Kind: "delivery", At: time.Now().UnixNano(), Digest: sha256.Sum256(n.message[header:])})
+			return out.Encode(event{Kind: "delivery", From: from, At: time.Now().UnixNano(), Digest: sha256.Sum256(n.message[header:])})
 		}
 	}
 	return nil
