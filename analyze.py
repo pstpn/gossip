@@ -27,12 +27,13 @@ STYLE = {
 def summarize(rows):
     result = {}
     for threshold in (95, 100):
-        times = sorted(int(r[f"t{threshold}_ms"]) for r in rows if int(r[f"t{threshold}_ms"]) >= 0)
+        samples = (float(r[f"t{threshold}_ms"]) for r in rows)
+        times = sorted(t for t in samples if t >= 0)
         result[f"success{threshold}_pct"] = round(100 * len(times) / len(rows), 3)
-        result[f"t{threshold}_median_ms"] = median(times) if times else None
+        result[f"t{threshold}_median_ms"] = round(median(times), 6) if times else None
         result[f"t{threshold}_p95_ms"] = times[ceil(0.95 * len(times)) - 1] if times else None
     result["coverage_pct"] = round(mean(100 * int(r["reached"]) / int(r["alive"]) for r in rows), 3)
-    for name in ("sent", "lost", "unavailable", "requests", "source_sent"):
+    for name in ("sent", "received", "dropped", "requests", "source_sent"):
         result["mean_" + name] = round(mean(int(r[name]) for r in rows), 3)
     return result
 
@@ -76,7 +77,7 @@ def chart(data, series, x_key, x_label, metrics):
         ax.tick_params(length=0, pad=5)
         if series == "loss":
             ax.set_yscale("log")
-            ax.set_yticks([10, 30, 100, 300, 1000, 3000, 10000])
+            ax.set_yticks([1, 2, 5, 10, 20, 50, 100, 200])
             ax.yaxis.set_major_formatter(ScalarFormatter())
             ax.minorticks_off()
         else:
@@ -92,9 +93,9 @@ def chart(data, series, x_key, x_label, metrics):
 if __name__ == "__main__":
     plt.rcParams.update({"pdf.fonttype": 42, "font.size": 11, "text.color": "#192f40"})
     data = aggregate()
-    time = ("t100_median_ms", "Медиана T₁₀₀, мс")
-    messages = ("mean_sent", "Среднее число пакетов")
-    chart(data, "loss", "loss", "Потери, %", [("t95_median_ms", "Медиана T₉₅, мс"), time])
+    time = ("t100_median_ms", "Median T₁₀₀, ms")
+    messages = ("mean_sent", "Mean datagrams sent")
+    chart(data, "loss", "loss", "Injected loss, %", [("t95_median_ms", "Median T₉₅, ms"), time])
     gossip = [r for r in data if r["protocol"] in ("push", "pull", "push-pull")]
-    chart(gossip, "failures", "failed", "Число отказавших узлов", [time, messages])
-    chart(gossip, "fanout", "fanout", "Число контактов за раунд", [time, messages])
+    chart(gossip, "failures", "failed", "Offline nodes", [time, messages])
+    chart(gossip, "fanout", "fanout", "Peers per tick", [time, messages])

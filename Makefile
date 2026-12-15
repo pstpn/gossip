@@ -1,7 +1,7 @@
-GO ?= go
+GO ?= $(if $(wildcard /opt/homebrew/bin/go),/opt/homebrew/bin/go,go)
 PYTHON ?= python3
 IMAGE := github.com/pstpn/gossip
-TRIALS ?= 200
+TRIALS ?= 10
 SEED ?= 42
 
 .PHONY: build-local run-local test lint build run experiment plots study
@@ -10,7 +10,7 @@ build-local:
 	$(GO) build -o gossip .
 
 run-local: build-local
-	./gossip $(ARGS)
+	./gossip $(if $(ARGS),$(ARGS),-protocol push)
 
 test:
 	$(GO) test ./...
@@ -23,11 +23,12 @@ build:
 	docker build -t $(IMAGE) .
 
 run: build
-	docker run --rm $(IMAGE) $(ARGS)
+	docker run --rm --network none $(IMAGE) $(ARGS)
 
-experiment: build-local
+experiment: build
 	mkdir -p results
-	./gossip -study -trials $(TRIALS) -seed $(SEED) > results/runs.csv
+	docker run --rm --network none $(IMAGE) -study -trials $(TRIALS) -seed $(SEED) > results/runs.csv.tmp
+	mv results/runs.csv.tmp results/runs.csv
 
 plots:
 	$(PYTHON) analyze.py

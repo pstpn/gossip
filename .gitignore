@@ -7,4 +7,5 @@
 __pycache__/
 /results/*.pdf
 /results/runs.csv
+/results/runs.csv.tmp
 /results/demo.csv
