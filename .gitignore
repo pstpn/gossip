@@ -1,0 +1,10 @@
+/gossip
+/gossip-linux
+/report/
+/.venv/
+/.idea/
+.DS_Store
+__pycache__/
+/results/*.pdf
+/results/runs.csv
+/results/demo.csv
