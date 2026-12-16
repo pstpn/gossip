@@ -2,6 +2,8 @@
 
 A study of UDP dissemination using single cast, multicast, broadcast, push, pull and push-pull.
 
+![make watch showing Push reaching all 112 active nodes with 16 offline and 20% packet loss](demo/watch.gif)
+
 ## Architecture
 
 As in [raft](https://github.com/pstpn/raft), each node runs as a separate Go process.
