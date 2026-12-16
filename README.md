@@ -49,10 +49,14 @@ make run ARGS="-nodes 200 -loss 0.2 -failed 40 -protocol push-pull"
 make run-local ARGS="-protocol push -fanout 4"
 make watch                                   # live UDP map, 500 ms between sends
 make watch ARGS="-protocol push-pull -isolate"
+make clean                                   # remove project binaries, images and volumes
 ```
 
 The map shows the source (`S`), delivery (`#`), waiting (`.`), a drop while waiting (`!`)
 and offline nodes (`x`). With `-isolate`, only peers can forward data after the first sweep.
+
+`make clean` removes both binaries, all `github.com/pstpn/gossip` tags, and dangling images
+and volumes labeled `io.github.pstpn.project=gossip`. The current setup creates no volumes.
 
 ## Measurements
 
